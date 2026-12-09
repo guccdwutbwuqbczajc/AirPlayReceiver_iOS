@@ -1,95 +1,90 @@
-# iOS AirPlay受信機 統合設計
+# iOS AirPlay-Empfänger: Integriertes Design
 
-日付: 2026-09-24
-状態: 方針承認済み・本仕様のレビュー待ち。実装・実機互換性は未検証。
+Datum: 24.09.2026
+Status: Strategie genehmigt; diese Spezifikation wartet noch auf ihre Überprüfung. Implementierung und Hardware-Kompatibilität wurden bisher nicht verifiziert.
 
-## 目的と合意事項
+## Ziele und Vereinbarungen
 
-iPhone/iPadをAirPlay受信機にする。画面ミラーリング、その映像と音声の同期、音声専用受信、AirPlay 2の複数受信機同期をすべて開発対象とする。GitHub Actionsで未署名IPAを生成する。App Store公開は予定せず、言語・公開API/非公開APIの制約は設けない。UxPlay、Shairport Sync、NQPTPの移植を組み合わせる方針はユーザー承認済み。
+Ziel ist es, ein iPhone oder iPad in einen AirPlay-Empfänger zu verwandeln. Der Funktionsumfang umfasst Screen-Mirroring (mit synchronisierter Audio- und Videowiedergabe), reinen Audioempfang sowie die Synchronisation mehrerer Empfänger mittels AirPlay 2. Nicht signierte IPA-Dateien werden über GitHub Actions erstellt. Eine Veröffentlichung im App Store ist nicht geplant; daher gibt es keine Einschränkungen hinsichtlich der verwendeten Programmiersprachen oder der Nutzung öffentlicher bzw. privater APIs. Der gewählte Ansatz – die Kombination portierter Komponenten aus UxPlay, Shairport Sync und NQPTP – wurde vom Nutzer bestätigt.
 
-非公開APIを使用してよいという許可は、脱獄済み端末やApple限定entitlementが利用できることを意味しない。初期設計の仮定は、非脱獄端末へ利用者が署名して導入するアプリ。対応開始バージョンはiOS/iPadOS 16、端末アーキテクチャはarm64とする。これらは実装上の初期値で、ユーザー指定ではない。
+Die Erlaubnis zur Nutzung privater APIs setzt weder eine Jailbreak-Umgebung noch den Zugriff auf durch Apple eingeschränkte „Entitlements“ voraus. Das grundlegende Design geht von einer Anwendung aus, die vom Nutzer selbst signiert und auf einem Gerät ohne Jailbreak installiert wird. Die Zielumgebung beginnt bei iOS/iPadOS 16 auf einer arm64-Architektur. Dies sind initiale Implementierungsparameter, keine vom Nutzer vorgegebenen Anforderungen.
 
-「すべて」は上記の受信機能を省略しないという要求として扱う。非公開プロトコルの全機能・全送信アプリ・将来のOSとの完全互換が実証済みという意味にはしない。DRM映像、写真送信、HLS動画送信、Homeアプリ登録、AWDL接続、ロスレス/多チャンネル音声も互換性調査表に載せ、未実装・未検証・実機成功・制約ありを区別する。黙って対象から削除しない。
+Der Begriff „alle“ bedeutet, dass keine der genannten Empfangsfunktionen weggelassen werden darf. Dies garantiert jedoch keine vollständige Kompatibilität mit sämtlichen Aspekten proprietärer Protokolle, jeder denkbaren Quellanwendung oder zukünftigen Betriebssystemversionen. Funktionen wie DRM-geschützte Videos, Fotostreaming, HLS-Videos, die Registrierung in der Home-App, AWDL-Konnektivität sowie verlustfreies Audio oder Mehrkanal-Audio müssen in einer Kompatibilitätsmatrix erfasst werden. Dabei ist klar zwischen nicht implementierten, nicht verifizierten, erfolgreich getesteten und eingeschränkt verfügbaren Funktionen zu unterscheiden. Keine der Funktionen darf ohne explizite Anpassung aus dem Projektumfang entfernt werden.
 
-## 採用方式と代替案
+## Gewählter Ansatz und Alternativen
 
-採用: SwiftUIのUI、Objective-C++のブリッジ、C/C++の受信コア、iOSネイティブの再生経路。UxPlayから映像受信を、Shairport SyncからAirPlay 2音声受信を移植し、NQPTPの時刻処理をアプリ内に組み込む。
+Gewählter Ansatz: Eine auf SwiftUI basierende Benutzeroberfläche, Objective-C++-Bridging, ein Empfangskern in C/C++ sowie native iOS-Wiedergabepipelines. Dies beinhaltet die Portierung des Videoempfangs aus UxPlay, des AirPlay 2-Audioempfangs aus Shairport Sync sowie die Integration der Zeitsynchronisationslogik von NQPTP in die Anwendung.
 
-UxPlay単独ではAirPlay 2マルチルーム音声を満たさない。全プロトコルの新規実装は接続互換性と暗号・同期の検証負担が大きいため採用しない。Apple非公開の受信実装を直接利用する方式は、実在するインターフェースと端末上の権限を確認できた場合の代替候補とする。
+UxPlay allein unterstützt kein AirPlay 2-Multiroom-Audio. Wir werden keine gänzlich neuen Protokolle implementieren, da dies einen erheblichen Aufwand für die Überprüfung der Verbindungskompatibilität, Verschlüsselung und Synchronisation mit sich bringen würde. Alternativ ziehen wir in Betracht, Apples private (undokumentierte) Empfänger-Implementierung zu nutzen – vorausgesetzt, wir können die Existenz der erforderlichen Schnittstellen sowie die notwendigen Berechtigungen auf Geräteebene bestätigen.
 
-## 先行して解決する実現性の問題
+## Umgang mit Herausforderungen bei der Machbarkeit
 
-NQPTPの上流実装はUDP 319/320への排他的アクセスを要求する。上流はmacOSでのポート競合も報告している。iOSについて同じ結果とは断定せず、署名した実機でbind、受信、システムサービスとの競合を検証する。任意のポートへ変更するだけでは送信側互換性を満たしたことにならない。
+Die zugrunde liegende Implementierung von NQPTP erfordert exklusiven Zugriff auf die UDP-Ports 319 und 320. Berichten zufolge führt dies unter macOS zu Port-Konflikten. Auch wenn nicht zwangsläufig davon auszugehen ist, dass dasselbe Problem unter iOS auftritt, werden wir dies durch Tests von `bind`-Operationen, den Paketempfang sowie die Prüfung auf mögliche Konflikte mit bestehenden Systemdiensten auf einem signierten (provisionierten) physischen Gerät verifizieren. Ein einfaches Ändern der Ports auf andere Werte reicht nicht aus, um die Kompatibilitätsanforderungen der Senderseite zu erfüllen.
 
-この検証と、Core Audio出力時刻の取得・PTP時刻への対応付けを最初の技術ゲートにする。成立しなければ、利用可能なシステム時刻同期APIや非公開受信経路を調査する。通常署名で実現できない場合は必要な導入条件を根拠付きで報告し、AirPlay 2対応済みとは表示しない。外部Linuxサーバー必須の構成へ無断で置き換えない。
+Diese Überprüfung – zusammen mit dem Abruf von Core-Audio-Ausgabe-Zeitstempeln und deren Zuordnung zur PTP-Zeit – bildet unseren ersten technischen Meilenstein. Sollte sich dieser Ansatz als nicht umsetzbar erweisen, werden wir alternative APIs zur Zeitsynchronisation auf Systemebene oder andere private Empfänger-Methoden untersuchen. Sollte es unmöglich sein, die geforderte Funktionalität mit einer Standard-Signierung zu erreichen, werden wir die notwendigen Einsatzbedingungen dokumentieren und auf die Angabe einer „AirPlay 2“-Unterstützung verzichten. Zudem werden wir die Lösung nicht einseitig durch ein Verfahren ersetzen, das einen externen Linux-Server voraussetzt. ## Komponenten
 
-## コンポーネント
-
-| コンポーネント | 責務・境界 |
+| Komponente | Aufgaben & Zuständigkeitsbereiche |
 | --- | --- |
-| ReceiverApp | 受信開始/停止、名前、接続状態、PIN表示、全画面、音量、診断ログ共有 |
-| ReceiverCoordinator | サービス識別情報、ペアリング、能力広告、接続と終了の統括 |
-| ProtocolAdapter | 上流コードをアプリ内ライブラリとして起動/停止し、所有権が明確なメディア/状態イベントを渡す |
-| MirrorCore | UxPlay由来のセッション、復号、映像とミラー音声受信 |
-| Audio2Core | Shairport Sync由来のペアリング、realtime/buffered音声、グループ制御 |
-| ClockService | PTP/NTP系の時刻を単調増加時計へ対応付け、クロックID・有効期限・不連続を通知 |
-| VideoRenderer | H.264と、交渉成立時のHEVCのデコード・表示・PTS処理 |
-| AudioRenderer | PCM出力、実出力遅延取得、リサンプリング、ドリフト補正、音量 |
+| ReceiverApp | Verwaltung von Empfangsstart/-stopp, Gerätename, Verbindungsstatus, PIN-Anzeige, Vollbildmodus, Lautstärke sowie Bereitstellung von Diagnoseprotokollen |
+| ReceiverCoordinator | Abwicklung der Dienstidentifizierung, Kopplung (Pairing), Bekanntgabe der Fähigkeiten (Capability Advertisement) sowie Koordination von Verbindungsaufbau und -abbau |
+| ProtocolAdapter | Initialisierung/Beendigung des zugrunde liegenden Codes als In-App-Bibliothek sowie Weiterleitung von Medien- und Zustandsereignissen bei klar definierter Verantwortlichkeit |
+| MirrorCore | Sitzungsverwaltung (basierend auf UxPlay), Entschlüsselung sowie Empfang von Video- und gespiegelten Audiodaten |
+| Audio2Core | Abwicklung der Kopplung (basierend auf Shairport Sync), Echtzeit- bzw. gepufferte Audiowiedergabe sowie Gruppensteuerung |
+| ClockService | Zuordnung von PTP/NTP-basierter Zeit zu einer monoton steigenden Uhr; Benachrichtigung über Clock-IDs, Ablaufzeiten und Zeitdiskontinuitäten |
+| VideoRenderer | Dekodierung, Anzeige und Verarbeitung von PTS für H.264 (sowie HEVC, sofern ausgehandelt) |
+| AudioRenderer | Verwaltung der PCM-Ausgabe, Ermittlung der tatsächlichen Ausgabelatenz, Resampling, Driftkorrektur und Lautstärkeregelung |
 
-Swift側へ上流の構造体を直接公開しない。C境界は明示的なハンドル、start/stop、設定、イベントコールバックに限定する。暗号化セッションの所有者を接続の途中で入れ替えない。
+Upstream-Strukturen dürfen nicht direkt für die Swift-Schicht zugänglich gemacht werden. Die Schnittstelle zur C-Ebene muss auf explizite Handles, Start-/Stopp-Funktionen, Konfigurationseinstellungen und Event-Callbacks beschränkt bleiben. Die Eigentümerschaft an einer verschlüsselten Sitzung darf während einer bestehenden Verbindung weder übertragen noch verändert werden.
 
-## 発見・接続の統合
+## Integration von Discovery und Verbindung
 
-Bonjourの`_airplay._tcp`と`_raop._tcp`を使用する。安定した識別子と鍵を保存し、受信名変更でペアリングが壊れない設計とする。上流の独立した2サーバーを同一IPで起動するだけの方式は採用しない。RTSP/HTTPの初期交渉と認証を調査し、接続を所有するバックエンドとサービスレコードの対応を固定する。
+Das System muss die Bonjour-Dienste `_airplay._tcp` und `_raop._tcp` nutzen. Eindeutige Kennungen und kryptografische Schlüssel müssen persistent gespeichert werden, um sicherzustellen, dass das Pairing auch bei einer Änderung des Empfängernamens erhalten bleibt. Ein Design, bei dem lediglich zwei unabhängige Upstream-Server unter derselben IP-Adresse gestartet werden, ist nicht zulässig. Die anfänglichen RTSP/HTTP-Aushandlungs- und Authentifizierungsprozesse müssen so analysiert werden, dass eine feste Zuordnung zwischen dem für die Verbindung zuständigen Backend und dem entsprechenden Service-Eintrag gewährleistet ist.
 
-単一受信機として映像・音声の広告が成立するかを送信側で検証する。バックエンドごとのfeaturesビットを単純ORしない。実装済みで動作する能力だけを広告する。必要なプロトコル統合は専用パッチとして管理する。
+Das System muss – aus Sicht des Senders – sicherstellen, dass Video- und Audio-Fähigkeiten als einheitlicher Empfänger beworben werden können. Funktions-Flags (Feature-Bits) aus verschiedenen Backends dürfen nicht einfach per logischem ODER kombiniert werden; es dürfen nur solche Fähigkeiten beworben werden, die vollständig implementiert und funktionsfähig sind. Erforderliche Protokollintegrationen werden als dedizierte Patches verwaltet.
 
-基本状態は停止、起動中、待受、ペアリング中、受信中、停止処理中、エラー。メディアを再生する送信元は同時に1つとし、別送信元の競合は明示的に拒否する。AirPlay 2のグループ制御接続は同じ再生セッションとして管理する。
+Die Systemzustände sind: Stopped (gestoppt), Starting (wird gestartet), Waiting (wartend), Pairing (Kopplung), Receiving (Empfang), Stopping (wird gestoppt) und Error (Fehler). Es ist jeweils nur eine Medienquelle zulässig; Versuche anderer Quellen, eine Wiedergabe zu starten, werden explizit abgelehnt. Verbindungen zur Gruppensteuerung von AirPlay 2 werden als Teil derselben Wiedergabesitzung verwaltet.
 
-## メディア・時刻処理
+## Medien- und Zeitverarbeitung
 
-受信→復号→有界キュー→デコード→送信PTSをローカル時計へ変換→再生、の順とする。映像はVideoToolbox/AVFoundation、音声はCore Audioを使用する。Linux用GStreamer、ALSA、systemd、外部デーモンは実行時依存にしない。上流依存の暗号・plist・デコーダーは必要分をiOS向けに静的リンクする。
+Die Verarbeitungspipeline folgt diesem Ablauf: Empfang → Entschlüsselung → begrenzte Warteschlange (Bounded Queue) → Dekodierung → Umrechnung der übertragenen PTS auf die lokale Uhr → Wiedergabe. Die Videoverarbeitung erfolgt mittels VideoToolbox/AVFoundation, die Audioverarbeitung über Core Audio. Die Implementierung darf zur Laufzeit keine Abhängigkeiten von GStreamer (unter Linux), ALSA, systemd oder externen Daemons aufweisen. Upstream-Abhängigkeiten – insbesondere für Kryptografie, die Verarbeitung von plist-Dateien sowie die Dekodierung – werden für das iOS-Zielsystem statisch eingebunden.
 
-音声処理ではサンプル数だけでなく実出力時刻と遅延を追跡する。基準クロック変更、seek、flush、経路変更、接続切断で古いバッファと時刻対応を破棄する。映像の遅れはフレーム破棄で回復し、キュー上限を超えてメモリを増やさない。音声形式は送信側との交渉結果と出力機器能力に合わせる。
+Im Audiobereich erfasst das System nicht nur die Anzahl der Samples, sondern auch den tatsächlichen Ausgabe-Zeitstempel sowie die Latenz. Bestehende Puffer und Zeitstempel-Zuordnungen werden verworfen, wenn sich die Referenzuhr ändert, Suchvorgänge (Seek-Operationen) oder Pufferleerungen (Flushes) stattfinden, sich das Routing ändert oder Verbindungen getrennt werden. Videoverzögerungen werden durch das Verwerfen von Frames ausgeglichen; das System begrenzt zudem die Warteschlangengröße, um einen unkontrollierten Speicherverbrauch zu verhindern. Audioformate werden basierend auf dem Ergebnis der Aushandlung mit dem Sender sowie den Fähigkeiten des Ausgabegeräts festgelegt.
 
-音声再生スレッドではネットワーク待ち、ログ出力、メモリ確保を避ける。停止時は広告停止、受信停止、処理スレッド終了、バッファ破棄、再生解放の順に完了を待ち、停止後のコールバックによる解放済みメモリ参照を防ぐ。
+Der Thread für die Audiowiedergabe darf keine Netzwerk-I/O-Operationen, Protokollierungen (Logging) oder Speicherallokationen durchführen. Beim Herunterfahren stellt das System sicher, dass die folgenden Schritte in der festgelegten Reihenfolge ausgeführt werden: Beenden von Ankündigungen (Advertisements), Stoppen des Empfangs, Beenden der Verarbeitungsthreads, Leeren der Puffer sowie Freigabe der Wiedergaberessourcen. Diese Abfolge verhindert, dass nach dem Herunterfahren noch Referenzen auf bereits freigegebenen Speicher bestehen – etwa durch Callbacks, die andernfalls noch ausgelöst werden könnten.
 
-## iOS動作と非公開API
+## Betrieb unter iOS und Verwendung privater APIs
 
-ローカルネットワーク許可、Bonjourサービス宣言、音声セッションと割り込み処理を実装する。映像表示は前面を基本とし、音声再生のバックグラウンド継続は実機で確認する。アプリ停止中の常時待受を保証しない。
+Die Implementierung unterstützt Berechtigungen für das lokale Netzwerk, die Ankündigung von Diensten via Bonjour sowie die Verwaltung von Audio-Sitzungen und deren Unterbrechungen. Die Videowiedergabe erfolgt primär im Vordergrund; die Audiowiedergabe im Hintergrund muss auf der tatsächlichen Hardware verifiziert werden. Das System garantiert kein kontinuierliches „Zuhören“ oder Warten, während die Anwendung angehalten ist.
 
-非公開APIを使う場合は専用アダプターに閉じ込め、OSバージョンとシンボル存在を確認する。必要なentitlement、利用可能な署名方法、失敗時の挙動を記録する。単にentitlementsファイルへ書いた権限を、利用可能とみなさない。
+Die Nutzung privater APIs ist in speziellen Adaptermodulen gekapselt, wobei zur Laufzeit die Betriebssystemversion sowie das Vorhandensein bestimmter Symbole überprüft werden. Es existiert eine Dokumentation zu den erforderlichen Berechtigungen (Entitlements), den unterstützten Signierungsmethoden sowie dem erwarteten Verhalten im Fehlerfall. Berechtigungen, die in einer `entitlements`-Datei definiert sind, gelten nicht automatisch als erteilt oder verfügbar.
 
-エラーは許可拒否、ポート競合、認証失敗、形式不一致、クロック失効、ネットワーク変更などに分ける。UIには原因と再試行方法を表示する。ログに秘密鍵や復号したメディアを含めない。
+Fehler werden in Kategorien unterteilt, etwa: verweigerte Berechtigungen, Port-Konflikte, Authentifizierungsfehler, inkompatible Formate, Ablauf der Referenzuhr oder Netzwerkänderungen. Die Benutzeroberfläche muss die Fehlerursache sowie Anweisungen für einen erneuten Versuch anzeigen. Protokolldaten (Logs) dürfen weder private Schlüssel noch entschlüsselte Medieninhalte enthalten.
 
-## ビルドと配布成果物
+## Build- und Distributionsartefakte
 
-GitHub ActionsのmacOSランナーで固定したXcode環境を使用し、上流コミットと依存物バージョン・ハッシュを固定する。アプリと静的依存物をiphoneos/arm64向けにビルドする。署名不要のビルド設定で生成した`.app`を`Payload/Receiver.app`に配置してZIP形式の`.ipa`を作る。署名が必要なexportArchive処理は必須にしない。
+Für den Build-Prozess ist eine festgelegte Xcode-Umgebung auf den macOS-Runnern von GitHub Actions zu verwenden; dabei müssen Upstream-Commits sowie die Versionen bzw. Hashes der Abhängigkeiten fest definiert (gepinnt) sein. Erstellen Sie die Anwendung sowie deren statische Abhängigkeiten für die Architektur `iphoneos/arm64`. Erzeugen Sie eine `.ipa`-Datei (ein ZIP-Archiv), indem Sie das `.app`-Bundle – erstellt mit einer Build-Konfiguration, die keine Codesignierung erfordert – in eine Verzeichnisstruktur der Form `Payload/Receiver.app` einbetten. Der `exportArchive`-Prozess, der eine Codesignierung voraussetzt, ist hierfür nicht erforderlich.
 
-成果物には未署名IPA、ビルドログ、採用依存物のコミット一覧、ライセンスと再ビルド手順を含める。IPAのZIP構造、Info.plist、実行ファイルのアーキテクチャとプラットフォーム、欠落した動的ライブラリ参照を検査する。未署名IPAの生成成功と実機へのインストール成功は別々に記録する。利用者による再署名と端末導入の手順を用意する。
+Die Artefakte müssen die unsignierte IPA-Datei, Build-Protokolle, eine Liste der Commits aller verwendeten Abhängigkeiten, Lizenzen sowie Anleitungen für einen erneuten Build-Vorgang enthalten. Die ZIP-Struktur der IPA-Datei, die `Info.plist`, die Architektur und Plattform der ausführbaren Datei sowie eventuell fehlende Referenzen auf dynamische Bibliotheken müssen überprüft werden. Die erfolgreiche Erstellung der unsignierten IPA-Datei und deren erfolgreiche Installation auf einem physischen Gerät sind separat zu dokumentieren. Stellen Sie den Benutzern Anleitungen zur Verfügung, wie sie die Anwendung nachträglich signieren und auf ihren Geräten installieren können.
 
-上流ソースは変更履歴を追える形で取り込み、著作権表記とライセンスを保持する。移植パッチ、対応するソース、ビルド設定をリポジトリに残す。
+Integrieren Sie den Upstream-Quellcode so, dass dessen Änderungshistorie erhalten bleibt, und stellen Sie sicher, dass sämtliche Urheberrechtshinweise und Lizenzen gewahrt bleiben. Bewahren Sie alle für die Portierung erstellten Patches, den zugehörigen Quellcode sowie die Build-Konfigurationen im Repository auf.
 
-## 検証と完了条件
+## Überprüfungs- und Abschlusskriterien
 
-1. 自動検証: malformed RTSP/plist/パケットの拒否、バッファ境界、クロック変換と不連続、flush、停止/再開始の競合を対象にする。上流テストも移植可能な範囲で実行する。
-2. CI: クリーンなチェックアウトから依存物と実アプリをコンパイルし、内容検査済み未署名IPAをダウンロードできること。
-3. 実機ミラーリング: iPhone/iPad/Mac送信元について接続、映像・音声、回転、切断、再接続、30分連続再生を確認する。映像音声差はテスト映像で計測し、目標100ms以内とする。
-4. AirPlay 2: realtime/buffered両経路、ペアリング保持、音量、グループ参加/離脱を確認する。既存AirPlay 2受信機と同じ音源を30分再生し、共通収録による出力差の95パーセンタイル20ms以内を初期合格目標とする。目標は測定結果ではない。
-5. 障害: Wi-Fi断、ネットワーク変更、出力経路変更、許可拒否、受信中の停止、前面復帰から復旧できること。
-6. 互換性表: 送受信端末、OS、アプリ、コーデック、署名/権限条件、試験日、結果を記録する。追加機能も未確認のまま成功扱いしない。
+1. Automatisierte Überprüfung: Diese muss den Umgang mit fehlerhaften RTSP-Streams, `plist`-Dateien oder Netzwerkpaketen, Grenzfälle bei Puffern (Buffer Boundaries), Zeitumrechnungen und Zeitdiskontinuitäten, Flush-Vorgänge sowie potenzielle Konflikte bei Stopp-/Neustart-Sequenzen abdecken. Soweit übertragbar, sollten auch die Upstream-Tests ausgeführt werden.
+2. CI: Die CI-Pipeline muss in der Lage sein, die Anwendung und ihre Abhängigkeiten aus einem sauberen Checkout zu kompilieren und eine unsignierte IPA-Datei zu erstellen, die eine Inhaltsprüfung erfolgreich durchlaufen hat. 3. Geräte-Spiegelung (Device Mirroring): Überprüfen Sie für iPhone-, iPad- oder Mac-Quellgeräte folgende Aspekte: Verbindungsaufbau, Video-/Audioübertragung, Bildschirmdrehung, Verbindungsabbruch, Wiederverbindung sowie eine kontinuierliche Wiedergabe über 30 Minuten. Messen Sie den Versatz bei der Audio-Video-Synchronisation anhand von Testinhalten; das Ziel ist ein Versatz von maximal 100 ms.
+4. AirPlay 2: Überprüfen Sie sowohl Echtzeit- als auch gepufferte Übertragungswege, die Beständigkeit der Kopplung, die Lautstärkeregelung sowie das Beitreten zu oder Verlassen von Gruppen. Spielen Sie dieselbe Audioquelle sowohl auf dem Zielgerät als auch auf einem bereits vorhandenen AirPlay 2-Empfänger ab. Das anfängliche Akzeptanzkriterium sieht vor, dass das 95. Perzentil der Differenz bei der Ausgabe (basierend auf einer gemeinsamen Aufzeichnung) 20 ms oder weniger betragen muss. (Hinweis: Dies ist ein Zielwert, kein endgültiges Messergebnis.)
+5. Fehlerbehandlung: Es muss sichergestellt werden, dass das System nach Ereignissen wie WLAN-Verbindungsabbrüchen, Netzwerkwechseln, Änderungen am Ausgabepfad, verweigerten Berechtigungen, Wiedergabeunterbrechungen oder der Rückkehr der Anwendung in den Vordergrund ordnungsgemäß weiterfunktioniert.
+6. Kompatibilitätsmatrix: Dokumentieren Sie die Quell- und Empfangsgeräte, Betriebssystemversionen, Anwendungen, Codecs, Anforderungen an Signaturen/Berechtigungen, Testdaten sowie die Ergebnisse. Kennzeichnen Sie zusätzliche Funktionen nur dann als „erfolgreich“, wenn sie tatsächlich verifiziert wurden.
 
-ビルド環境だけで実機互換性を証明しない。実機を利用できない場合は検証手順と未検証項目を残し、「全機能完成」とはしない。段階的に実装するが、ミラーリングのみで当初要求の完了とはしない。
+Die Kompatibilität mit tatsächlicher Hardware lässt sich nicht allein durch die Build-Umgebung nachweisen. Sollten für Tests keine physischen Geräte zur Verfügung stehen, sind die Verifizierungsverfahren sowie alle nicht getesteten Punkte zu dokumentieren; in einem solchen Fall kann das System nicht als „vollständig funktionsfähig“ (fully feature-complete) betrachtet werden. Obwohl die Implementierung in Phasen erfolgt, reicht die bloße Fertigstellung der Spiegelungsfunktionalität (Mirroring) nicht aus, um die anfänglichen Anforderungen zu erfüllen.
 
-## 実装順序を決める依存関係
+## Abhängigkeiten und Implementierungsreihenfolge
 
-まずビルド基盤と端末でのPTP/音声時刻検証を用意する。次に上流コアのライブラリ化とネイティブ再生を進め、識別情報・認証・能力広告を統合する。最後にグループ同期とライフサイクルを検証する。詳細な作業分割と実行手順は本仕様承認後の実装計画で定める。
-
-## 調査資料
+Zunächst sind die Build-Infrastruktur einzurichten sowie PTP (Precision Time Protocol) und die Verifizierung von Audio-Zeitstempeln auf den Zielgeräten zu implementieren. Im nächsten Schritt wird der Upstream-Kern in eine Bibliothek überführt, die native Wiedergabe implementiert sowie Identifizierung, Authentifizierung und die Bekanntgabe von Gerätefähigkeiten (Capability Advertisement) integriert. Abschließend werden die Gruppensynchronisation und der Lebenszyklus der Geräte verifiziert. Eine detaillierte Aufschlüsselung der Aufgaben und Ausführungsschritte wird nach der Genehmigung dieser Spezifikationen im Implementierungsplan festgelegt. ## Recherchematerialien
 
 - UxPlay: https://github.com/FDH2/UxPlay
 - Shairport Sync: https://github.com/mikebrady/shairport-sync
-- AirPlay 2の対応形式・制限・PTP条件: https://github.com/mikebrady/shairport-sync/blob/master/AIRPLAY2.md
-- NQPTPと時刻共有インターフェース: https://github.com/mikebrady/nqptp
+- Von AirPlay 2 unterstützte Formate, Einschränkungen und PTP-Anforderungen: https://github.com/mikebrady/shairport-sync/blob/master/AIRPLAY2.md
+- NQPTP und Time-Sharing-Schnittstelle: https://github.com/mikebrady/nqptp
 
-参照日: 2026-09-24。参照先のmasterは変化するため、実装時には採用コミットを固定する。
+Zugriff am: 24.09.2026. Da sich der `master`-Branch dieser Repositories ändern kann, muss der jeweils verwendete spezifische Commit für die Implementierung fixiert (festgelegt) werden.
