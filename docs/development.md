@@ -1,9 +1,9 @@
-# ビルドと検証
+# Erstellung und Verifizierung
 
 ## macOS / iOS
 
-Xcode 16.4、CMake、Python 3.12以上、XcodeGen 2.42以上を使用する。
-Actionsはmacos-15のXcode 16.4を明示的に選択する。
+Verwenden Sie Xcode 16.4, CMake, Python 3.12 (oder höher) sowie XcodeGen 2.42 (oder höher).
+Wählen Sie für GitHub Actions explizit `macos-15` mit Xcode 16.4 aus.
 
 ```sh
 brew install cmake xcodegen
@@ -12,18 +12,18 @@ bash scripts/build_ipa.sh
 bash scripts/test_simulator.sh
 ```
 
-未署名IPA: `build/artifacts/AirPlayReceiver-unsigned.ipa`。
-ZIP内には`Payload/Receiver.app`が入り、署名情報・プロビジョニングは含まない。
-インストールには利用者側で有効な署名とプロビジョニングを付与する。
-Xcodeで端末実行する場合は生成プロジェクトを開き、自分のBundle ID/Teamと署名設定を指定する。
-プロジェクト既定の`CODE_SIGNING_ALLOWED=NO` / `CODE_SIGNING_REQUIRED=NO`は端末実行用に変更する。
+Nicht signierte IPA-Datei: `build/artifacts/AirPlayReceiver-unsigned.ipa`.
+Das ZIP-Archiv enthält `Payload/Receiver.app` und keinerlei Signaturinformationen oder Provisioning-Profile.
+Für eine Installation müssen Sie eine gültige Signatur sowie ein passendes Provisioning-Profil hinzufügen.
+Um die Anwendung über Xcode auf einem physischen Gerät auszuführen, öffnen Sie das generierte Projekt und konfigurieren Sie eine eigene Bundle-ID, ein Team sowie die Signatur-Einstellungen.
+Passen Sie die Projektvorgaben an – setzen Sie `CODE_SIGNING_ALLOWED=NO` und `CODE_SIGNING_REQUIRED=NO` –, um die Ausführung auf einem Gerät zu ermöglichen.
 
-`project.yml`がプロジェクト定義の正本。生成したxcodeprojはコミットしない。
-依存物は`.deps/src`、SDK別の静的ライブラリは`.deps/iphoneos`と`.deps/iphonesimulator`。
-デスクトップのGStreamer、ALSA、Homebrew版OpenSSLをiOSアプリへリンクしない。
-ソースアーカイブはSHA-256検査後に展開する。
+Die Datei `project.yml` dient als maßgebliche Projektdefinition. Die generierte `xcodeproj`-Datei sollte nicht in das Repository eingecheckt werden.
+Abhängigkeiten befinden sich unter `.deps/src`, während statische Bibliotheken für spezifische SDKs in `.deps/iphoneos` bzw. `.deps/iphonesimulator` zu finden sind.
+Binden Sie keine Desktop-spezifischen Komponenten – wie etwa GStreamer, ALSA oder die über Homebrew installierte Version von OpenSSL – in die iOS-Anwendung ein.
+Entpacken Sie Quellcode-Archive erst, nachdem Sie deren SHA-256-Prüfsummen verifiziert haben.
 
-## Linuxで可能な検証
+## Verifizierung unter Linux
 
 ```sh
 python3 scripts/fetch_dependencies.py
@@ -33,29 +33,20 @@ ctest --test-dir build/tests --output-on-failure
 python3 -m unittest discover -s Tests -p 'test_*.py'
 ```
 
-システムのC/C++コンパイラ、CMake、OpenSSL開発ヘッダーが必要。
-socketを禁じるサンドボックスではCTestのポート/RTSP試験が失敗するため、
-ローカルUDP/TCPの許可された環境で実行する。
+Erfordert einen C/C++-Compiler auf Systemebene, CMake sowie die Entwicklungs-Header für OpenSSL. Da die Port-/RTSP-Tests von CTest in isolierten Umgebungen (Sandboxes), in denen der Zugriff auf Sockets untersagt ist, fehlschlagen, müssen diese Tests in einer Umgebung ausgeführt werden, in der lokale UDP/TCP-Kommunikation zulässig ist.
 
-`upstream_tests`は実際のUxPlayを起動し、ループバックTCPでRTSP OPTIONSの成功と
-受信機の再起動を検証する。発見サービスだけを試験用バックエンドに差し替え、
-LANにテスト用受信機を広告しない。
+`upstream_tests` startet eine echte Instanz von UxPlay und überprüft den erfolgreichen Austausch von RTSP-OPTIONS-Nachrichten sowie den Neustart des Empfängers über eine Loopback-TCP-Verbindung. Lediglich der Erkennungsdienst (Discovery Service) wird durch ein test-spezifisches Backend ersetzt, um sicherzustellen, dass kein Test-Empfänger im LAN bekannt gegeben wird.
 
-## 実機での優先試験
+## Priorisierte Tests auf physischer Hardware
 
-1. 再署名してインストールし、受信開始。ローカルネットワークへのアクセスを許可する。
-2. 同じWi-Fiの送信端末で受信名が表示されること、PIN認証、映像・音声を確認する。
-3. 停止→再開始、回転、Wi-Fi断、音声出力切替、画面ロックを確認する。
-4. 「AirPlay 2同期ポートを診断」を押し、結果と端末/OS/署名条件を記録する。
-5. `docs/compatibility.md`に実測結果を記録する。ポート成功をAirPlay 2再生成功と扱わない。
+1. Die Anwendung neu signieren und installieren, anschließend den Empfangsvorgang einleiten. Die Berechtigung für den Zugriff auf das lokale Netzwerk erteilen.
+2. Überprüfen, ob der Name des Empfängers auf einem mit demselben WLAN verbundenen Sendergerät erscheint; die PIN-Authentifizierung sowie die Video- und Audiowiedergabe testen.
+3. Folgende Szenarien testen: Anhalten und Neustarten, Bildschirmdrehung, Trennung der WLAN-Verbindung, Wechsel der Audioausgabe sowie Bildschirmsperre.
+4. Die Funktion „Diagnose AirPlay 2 Sync Ports“ ausführen und die Ergebnisse zusammen mit Details zum Gerät, Betriebssystem und den Signierungsbedingungen protokollieren.
+5. Die Erkenntnisse in `docs/compatibility.md` dokumentieren. Es ist zu beachten, dass eine erfolgreiche Port-Überprüfung nicht zwangsläufig eine erfolgreiche AirPlay-2-Wiedergabe bedeutet.
 
-音声再生時刻と映像のPTSは同じホスト時計を基準にする。キュー上限は映像4アクセスユニット、
-入力音声96パケット、スケジュール済み音声96バッファ。過負荷時に無制限に蓄積しない。
-停止開始時に世代番号を更新し、旧世代のキューを破棄する。上流スレッドが終了するまで
-新たな受信開始を受け付けない。
+Zeitstempel der Audiowiedergabe und PTS-Werte (Presentation Time Stamps) von Videos müssen sich auf dieselbe Host-Uhrzeit beziehen. Die Warteschlangenbegrenzungen sind auf 4 Access Units für Video, 96 Pakete für eingehendes Audio und 96 Puffer für geplantes Audio festgelegt. Um eine unkontrollierte Datenansammlung bei hoher Last zu vermeiden, dürfen Daten nicht unbegrenzt gepuffert werden. Beim Anhalten oder Starten muss die „Generation Number“ aktualisiert und alle Warteschlangen aus früheren Generationen müssen verworfen werden. Neue Empfangsanfragen dürfen erst angenommen werden, wenn der Upstream-Thread vollständig beendet wurde.
 
-## 制約
+## Einschränkungen
 
-上流にはassert/exitを含む箇所が残る。すべてのネットワーク入力に対する堅牢性監査や
-ファジングは完了していない。ネットワーク権限、AAC-ELD cookie、バックグラウンド動作、
-マルチルームの実出力同期はシミュレーターだけでは確定できない。
+Der Upstream-Quellcode enthält noch Aufrufe von `assert` und `exit`. Überprüfungen der Robustheit sowie Fuzzing-Tests für sämtliche Netzwerkeingaben wurden noch nicht abgeschlossen. Bestimmte Aspekte – wie Netzwerkberechtigungen, AAC-ELD-Cookies, Betrieb im Hintergrund sowie die Synchronisierung der Audioausgabe in mehreren Räumen – lassen sich nicht allein mithilfe von Simulatoren abschließend validieren.
