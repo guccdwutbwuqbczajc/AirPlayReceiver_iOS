@@ -24,7 +24,28 @@ private struct VideoSurface: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) { uiView.setNeedsLayout() }
 }
 
-struct ReceiverView: View {
+struct ReceiverView: View { // ShareLink requires iOS 16; fall back to the UIKit share sheet on iOS 15.
+private struct ActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+private struct DiagnosticsShareButton: View {
+    let text: String
+    @State private var showingShareSheet = false
+
+    var body: some View {
+        if #available(iOS 16.0, *) {
+            ShareLink("Diagnoseprotokoll teilen", item: text)
+        } else {
+            Button("Diagnoseprotokoll teilen") { showingShareSheet = true }
+                .sheet(isPresented: $showingShareSheet) { ActivityView(items: [text]) }
+        }
+    }
+}
     @EnvironmentObject private var receiver: ReceiverModel
     @State private var fullscreen = false
 
