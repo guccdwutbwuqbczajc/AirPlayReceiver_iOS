@@ -2,10 +2,10 @@ name: AirPlayReceiver
 options:
   minimumXcodeGenVersion: 2.42.0
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "15."
 settings:
   base:
-    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
     SWIFT_VERSION: "5.0"
     CLANG_CXX_LANGUAGE_STANDARD: c++17
     CLANG_ENABLE_OBJC_ARC: YES
