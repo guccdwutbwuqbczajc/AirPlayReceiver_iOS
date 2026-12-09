@@ -63,7 +63,7 @@ struct ReceiverView: View {
                                 .font(.footnote)
                             Button("AirPlay-2-Synchronisierungsports prüfen") { receiver.engine.probeAirPlay2Ports() }
                             if !receiver.diagnostics.isEmpty {
-                                ShareLink("Diagnoseprotokoll teilen", item: receiver.diagnostics.joined(separator: "\n"))
+                                DiagnosticsShareButton(text: receiver.diagnostics.joined(separator: "\n"))
                                 Text(receiver.diagnostics.suffix(8).joined(separator: "\n"))
                                     .font(.caption.monospaced()).textSelection(.enabled)
                             }
