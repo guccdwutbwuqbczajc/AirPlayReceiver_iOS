@@ -1,48 +1,37 @@
-# 互換性・実装状況
+# Kompatibilität und Implementierungsstatus
 
-2026-09-24。ビルド成功、コードの存在、実機での再生成功を区別する。
+24. September 2026. Es wird unterschieden zwischen erfolgreichen Builds, dem Vorhandensein von Code und der erfolgreichen Wiedergabe auf tatsächlicher Hardware.
 
-| 機能 | 現在の状態 | 合格に必要な確認 |
+| Funktion | Aktueller Status | Für die Freigabe erforderliche Überprüfung |
 | --- | --- | --- |
-| UxPlayコア | 固定版の実コードを静的ライブラリ化。LinuxコンパイルとRTSP OPTIONS・再起動試験成功 | iOSでのペアリング・SETUP・メディア受信 |
-| Bonjour | NSNetServiceで両サービスを公開、公開失敗をUIに通知 | ローカルネットワーク許可拒否/許可、送信機の一覧表示 |
-| PIN・鍵保存 | 上流PIN処理とアプリ内の永続キー/登録クライアント保存を接続 | 初回PIN・2回目接続・アプリ再起動 |
-| H.264ミラーリング | Annex B→CoreMedia→AVSampleBufferDisplayLayerを実装 | iPhone/iPad/Macそれぞれで画面・回転・30分連続再生 |
-| HEVC | デコード経路はあるが、能力ビットは検証まで無効 | 対応端末でパラメーター変更と再生 |
-| ALAC/AAC/AAC-ELD | AudioConverter→AVAudioEngineを実装 | 特にAAC-ELD cookie受理・音切れ・同期精度を確認 |
-| 映像音声同期 | ローカル時刻をホスト時刻へ変換し再生時刻を指定 | 実測差100ms以内。ドリフト補正は未実装 |
-| PTP | IPv4 UDP 319/320の排他的bindを試す診断を実装 | 実機bind、PTPパケット受信、クロック追従 |
-| AirPlay 2 realtime/buffered音声 | **未実装**。Shairport Syncの移植調査を実施 | ペアリング、暗号化制御、両ストリームの受信 |
-| AirPlay 2マルチルーム | **未実装** | NQPTP相当の同期、実出力時刻、リサンプリング、別受信機との共通収録 |
-| HLS/写真/DRM映像 | 未実装・非広告 | 各プロトコルと必要権限の実機調査 |
-| Home登録/AWDL/多チャンネル | 未実装・非広告 | 上流とiOS側の条件調査 |
-| バックグラウンド音声 | audioモード宣言と割り込み時の停止を実装 | 画面ロック・前面復帰。常時待受は保証しない |
-| 未署名IPA | 生成・検査スクリプトとActionsを実装 | GitHub上のmacOSジョブ実行成功 |
+| UxPlay Core | Kern-Code (korrigierte Version) als statische Bibliothek kompiliert. Erfolgreiche Kompilierung unter Linux, RTSP-OPTIONS-Befehle und Neustart-Tests. | Pairing, SETUP-Prozess und Medienempfang von iOS-Geräten. |
+| Bonjour | Beide Dienste werden über `NSNetService` bereitgestellt; Benachrichtigungen in der Benutzeroberfläche bei Fehlern während der Veröffentlichung sind implementiert. | Umgang mit Berechtigungen für das lokale Netzwerk (verweigert/erteilt); Anzeige verfügbarer Sender. |
+| PIN & Schlüsselspeicher | Integration der PIN-Verarbeitung (aus dem Upstream-Projekt) mit dauerhafter Speicherung von Schlüsseln/registrierten Clients innerhalb der App. | Erstmalige PIN-Eingabe, nachfolgende Verbindungen und App-Neustarts. |
+| H.264-Mirroring | Implementierung der Pipeline: Annex B → CoreMedia → `AVSampleBufferDisplayLayer`. | Bildschirmspiegelung, Bildrotation und 30-minütige kontinuierliche Wiedergabe auf iPhone, iPad und Mac. |
+| HEVC | Dekodierungspfad vorhanden, aber die entsprechenden Funktions-Flags sind bis zur erfolgreichen Überprüfung deaktiviert. | Parameteranpassung und Wiedergabe auf kompatiblen Geräten. |
+| ALAC/AAC/AAC-ELD | Implementierung der Pipeline: `AudioConverter` → `AVAudioEngine`. | Überprüfung der Akzeptanz von AAC-ELD-Cookies, Prüfung auf Audioaussetzer und Synchronisationsgenauigkeit. |
+| A/V-Synchronisation | Lokale Zeit wird in Host-Zeit umgerechnet, um Zeitstempel für die Wiedergabe festzulegen. | Gemessene Abweichung innerhalb von 100 ms; Drift-Korrektur noch nicht implementiert. |
+| PTP | Diagnosefunktion zur Überprüfung der exklusiven Bindung an die IPv4-UDP-Ports 319/320 implementiert. | Erfolgreiche Bindung auf tatsächlicher Hardware, Empfang von PTP-Paketen und Uhrensynchronisation. |
+| AirPlay 2 Echtzeit-/gepuffertes Audio | **Nicht implementiert.** | Entfällt | Prüfung einer Portierung von Shairport Sync | Pairing, Steuerung der Verschlüsselung und Empfang beider Streams |
+| AirPlay 2 Multiroom | **Nicht implementiert** | Synchronisation (entspricht NQPTP), präzises Ausgabe-Timing, Resampling sowie synchronisierte Wiedergabe mit anderen Empfängern |
+| HLS / Fotos / DRM-geschützte Videos | Nicht implementiert / Nicht unterstützt | Untersuchung der jeweiligen Protokolle und erforderlichen Berechtigungen |
+| Registrierung im Heimnetzwerk / AWDL / Mehrkanal-Audio | Nicht implementiert / Nicht unterstützt | Untersuchung der Anforderungen auf Senderseite sowie seitens iOS |
+| Hintergrund-Audio | Implementierte Deklaration des Audio-Modus und Unterbrechung der Wiedergabe bei Störungen | Berücksichtigt Bildschirmsperren und die Rückkehr in den Vordergrund; eine kontinuierliche Audiowiedergabe im Hintergrund ist nicht garantiert |
+| Unsignierte IPA-Datei | Implementierte Skripte zur Erstellung/Verifizierung sowie GitHub Actions | Erfolgreiche Ausführung von macOS-Jobs auf GitHub |
 
-## AirPlay 2を阻む具体的な移植箇所
+## Spezifische Implementierungsherausforderungen für AirPlay 2
 
-UxPlayはAirPlay 2マルチルーム音声に対応していない。Shairport Syncの
-`AIRPLAY2.md`はNQPTPによるUDP 319/320の排他的利用を要求し、macOSでは
-システムとの競合があると記載している。iOSでの可否はまだ測定していない。
-bind成功だけでは、PTP通信や同期ができるとは判定しない。
+UxPlay unterstützt kein AirPlay 2-Multiroom-Audio. In der Datei `AIRPLAY2.md` von Shairport Sync wird darauf hingewiesen, dass NQPTP die exklusive Nutzung der UDP-Ports 319 und 320 erfordert, was unter macOS zu Konflikten mit dem System führen kann. Die Kompatibilität unter iOS wurde bisher noch nicht untersucht. Eine erfolgreiche Bindung an diese Ports garantiert zudem nicht, dass die PTP-Kommunikation oder die Synchronisation ordnungsgemäß funktionieren.
 
-調査したShairport Syncはアプリ組込ライブラリではなく、プロセス全体の終了、
-シグナル、グローバル設定、別プロセスのNQPTP共有メモリを使用する。
-AirPlay 2有効時にはFFmpeg、libgcrypt、libsodium、pair_ap、libconfig等にも依存する。
-`main()`を名前変更してスレッド起動するだけではiOSの安全な停止・再起動を実現できない。
+Die Implementierung von Shairport Sync ist nicht als Bibliothek konzipiert, die in eine andere Anwendung eingebettet werden kann; sie setzt ein vollständiges Prozess-Lebenszyklus-Management, Signale, globale Konfigurationseinstellungen sowie einen gemeinsam genutzten Speicherbereich (Shared Memory) voraus, der von einem separaten NQPTP-Prozess verwendet wird. Bei aktiviertem AirPlay 2 kommen zudem Abhängigkeiten von FFmpeg, libgcrypt, libsodium, `pair_ap` und libconfig hinzu. Ein einfaches Umbenennen der `main()`-Funktion und deren Ausführung als Thread reicht nicht aus, um ein sicheres Beenden und einen erneuten Start unter iOS zu gewährleisten.
 
-残る実装は、プロセス用処理の分離、pair_apを含む認証と暗号化制御接続、
-realtime/bufferedストリーム、NQPTPのアプリ内時刻共有、Core Audioの実出力時刻に基づく
-ドリフト補正、UxPlayとの単一識別情報・サービス広告の統合である。
-現在のバイナリにShairport Sync/NQPTPはリンクしていない。
+Zu den noch ausstehenden Implementierungsaufgaben gehören: die Isolierung prozessspezifischer Logik; die Handhabung von Authentifizierung und verschlüsselten Steuerverbindungen (einschließlich `pair_ap`); die Verwaltung von Echtzeit- bzw. gepufferten Streams; die Integration von NQPTP für die Zeitsynchronisation innerhalb der Anwendung; die Implementierung einer Drift-Korrektur auf Basis tatsächlicher Core Audio-Ausgabe-Zeitstempel (Timestamps); sowie die Vereinheitlichung der Dienstidentifizierung und -ankündigung mit UxPlay. Derzeit ist die Binärdatei nicht mit Shairport Sync oder NQPTP verknüpft.
 
-## 実機試験の記録形式
+## Format der Testdokumentation
 
-送信端末・OS / 受信端末・OS / 送信アプリ / 署名方式 / 接続方法 / codec /
-PIN結果 / 30分再生結果 / A/V差 / 同期相手と出力差 / ログ / 試験日を記録する。
-現時点で実機成功の記録はない。
+Aufzeichnungen zu Tests auf physischen Geräten müssen folgende Angaben enthalten: sendendes Gerät/Betriebssystem, empfangendes Gerät/Betriebssystem, sendende Anwendung, Authentifizierungs-/Signaturmethode, Verbindungsmethode, verwendeter Codec, Ergebnis der PIN-Überprüfung, Wiedergabestabilität (über einen Zeitraum von 30 Minuten), A/V-Synchronisationsversatz, zeitliche Abweichung der Ausgabe im Vergleich zu anderen synchronisierten Geräten, Systemprotokolle sowie das Datum des Tests. Bisher liegen keine erfolgreichen Testergebnisse auf tatsächlicher Hardware vor.
 
-上流資料:
+Referenzen (Upstream):
 - https://github.com/FDH2/UxPlay
 - https://github.com/mikebrady/shairport-sync/blob/master/AIRPLAY2.md
 - https://github.com/mikebrady/nqptp
