@@ -3,10 +3,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SDK="${1:-iphoneos}"
 case "$SDK" in
-  iphoneos) ARCH=arm64; OPENSSL_TARGET=ios64-xcrun; MIN_FLAG=-miphoneos-version-min=16.0 ;;
+  iphoneos) ARCH=arm64; OPENSSL_TARGET=ios64-xcrun; MIN_FLAG=-miphoneos-version-min=15.0 ;;
   iphonesimulator)
     ARCH="$(uname -m)"
-    OPENSSL_TARGET="iossimulator-$ARCH-xcrun"; MIN_FLAG=-mios-simulator-version-min=16.0 ;;
+    OPENSSL_TARGET="iossimulator-$ARCH-xcrun"; MIN_FLAG=-mios-simulator-version-min=15.0 ;;
   *) echo "Unsupported SDK: $SDK" >&2; exit 1 ;;
 esac
 python3 "$ROOT/scripts/fetch_dependencies.py"
@@ -22,7 +22,7 @@ make install_dev
 popd >/dev/null
 cmake -S "$ROOT" -B "$ROOT/build/core-$SDK" -G Xcode \
   -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$SDKROOT" \
-  -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+  -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
   -DCMAKE_INSTALL_PREFIX="$PREFIX" -DOPENSSL_ROOT_DIR="$PREFIX" \
   -DCMAKE_FIND_ROOT_PATH="$PREFIX" -DOPENSSL_INCLUDE_DIR="$PREFIX/include" \
   -DOPENSSL_CRYPTO_LIBRARY="$PREFIX/lib/libcrypto.a" -DOPENSSL_SSL_LIBRARY="$PREFIX/lib/libssl.a" \
